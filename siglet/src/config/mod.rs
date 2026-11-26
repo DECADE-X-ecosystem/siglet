@@ -616,10 +616,19 @@ pub struct TokenConfig {
 pub struct SigletConfig {
     #[serde(default = "default_siglet_api_port")]
     pub siglet_api_port: u16,
+    /// Path prefix of the Siglet API (`/tokens/...`, `/keys`), e.g. `/api/siglet`, so that it can share a host
+    /// with other services behind a plain prefix route. Empty (the default) serves it at the root; `/` and
+    /// `/health` stay at the root.
+    #[serde(default)]
+    pub siglet_api_path: String,
     #[serde(default = "default_signaling_port")]
     pub signaling_port: u16,
     #[serde(default = "default_refresh_api_port")]
     pub refresh_api_port: u16,
+    /// Path prefix of the refresh API (`/token`), e.g. `/api/siglet/refresh`. Empty (the default) serves it at
+    /// the root. Without `token.refresh_endpoint`, the advertised refresh endpoint includes this path.
+    #[serde(default)]
+    pub refresh_api_path: String,
     #[serde(default = "default_management_api_port")]
     pub management_api_port: u16,
     #[serde(default = "default_bind")]
@@ -646,8 +655,10 @@ impl Default for SigletConfig {
     fn default() -> Self {
         Self {
             siglet_api_port: DEFAULT_SIGLET_API_PORT,
+            siglet_api_path: String::new(),
             signaling_port: DEFAULT_SIGNALING_PORT,
             refresh_api_port: DEFAULT_REFRESH_API_PORT,
+            refresh_api_path: String::new(),
             management_api_port: DEFAULT_MANAGEMENT_API_PORT,
             bind: DEFAULT_BIND_ADDRESS,
             storage_backend: StorageBackend::Memory,
@@ -659,6 +670,23 @@ impl Default for SigletConfig {
             management_api_auth: ManagementApiAuthConfig::default(),
             http_client: HttpClientConfig::default(),
         }
+    }
+}
+
+/// An API path prefix is empty, or starts with `/`, does not end with `/` and holds no empty or
+/// parameter segments.
+fn validate_api_path(name: &str, path: &str, errors: &mut Vec<String>) {
+    if !path.is_empty()
+        && (!path.starts_with('/')
+            || path.ends_with('/')
+            || path.contains("//")
+            || path
+                .chars()
+                .any(|c| c.is_whitespace() || matches!(c, '{' | '}' | '*' | '?' | '#')))
+    {
+        errors.push(format!(
+            "{name} must be empty or start with '/' and not end with '/' (e.g. \"/api/siglet\"), got '{path}'"
+        ));
     }
 }
 
@@ -750,6 +778,10 @@ impl SigletConfig {
                 self.management_api_port
             ));
         }
+
+        // API paths: empty, or a path such as "/api/siglet"
+        validate_api_path("siglet_api_path", &self.siglet_api_path, &mut errors);
+        validate_api_path("refresh_api_path", &self.refresh_api_path, &mut errors);
 
         // Validate port numbers are not 0 (system-assigned)
         if self.siglet_api_port == 0 {

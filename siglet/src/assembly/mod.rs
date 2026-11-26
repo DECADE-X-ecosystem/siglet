@@ -569,11 +569,12 @@ fn create_token_manager(
         .issuer
         .clone()
         .unwrap_or_else(|| DEFAULT_TOKEN_ISSUER.to_string());
-    let refresh_endpoint = cfg
-        .token
-        .refresh_endpoint
-        .clone()
-        .unwrap_or_else(|| format!("http://{}:{}{}", cfg.bind, cfg.refresh_api_port, TOKEN_REFRESH_PATH));
+    let refresh_endpoint = cfg.token.refresh_endpoint.clone().unwrap_or_else(|| {
+        format!(
+            "http://{}:{}{}{}",
+            cfg.bind, cfg.refresh_api_port, cfg.refresh_api_path, TOKEN_REFRESH_PATH
+        )
+    });
 
     Arc::new(
         JwtTokenManager::builder()

@@ -220,7 +220,9 @@ pub async fn run_server<C>(
     bind: IpAddr,
     signaling_port: u16,
     siglet_api_port: u16,
+    siglet_api_path: String,
     refresh_api_port: u16,
+    refresh_api_path: String,
     management_api_port: u16,
     sdk: DataPlaneSdk<C>,
     token_api_handler: TokenApiHandler,
@@ -250,6 +252,7 @@ where
     join_set.spawn(run_siglet_api(
         bind,
         siglet_api_port,
+        siglet_api_path,
         token_api_handler,
         token_api_auth,
         cancel_token.clone(),
@@ -258,6 +261,7 @@ where
     join_set.spawn(run_refresh_api(
         bind,
         refresh_api_port,
+        refresh_api_path,
         refresh_handler,
         cancel_token.clone(),
     ));
@@ -386,6 +390,7 @@ where
 pub(crate) async fn run_siglet_api(
     bind: IpAddr,
     port: u16,
+    base_path: String,
     token_api_handler: TokenApiHandler,
     token_api_auth: AuthLayer,
     cancel_token: CancellationToken,
@@ -394,9 +399,9 @@ pub(crate) async fn run_siglet_api(
         .parse()
         .map_err(|e: std::net::AddrParseError| SigletError::Network(Box::new(e)))?;
 
-    let app = create_router().merge(token_api_handler.router(token_api_auth));
+    let app = create_router().merge(nest_under(&base_path, token_api_handler.router(token_api_auth)));
 
-    info!("Siglet API listening on {}", addr);
+    info!("Siglet API listening on {}{}", addr, base_path);
 
     // Bind to address - returns error if fails (e.g., port already in use)
     let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -420,6 +425,7 @@ pub(crate) async fn run_siglet_api(
 pub(crate) async fn run_refresh_api(
     bind: IpAddr,
     port: u16,
+    base_path: String,
     refresh_handler: TokenRefreshHandler,
     cancel_token: CancellationToken,
 ) -> Result<(), SigletError> {
@@ -427,9 +433,9 @@ pub(crate) async fn run_refresh_api(
         .parse()
         .map_err(|e: std::net::AddrParseError| SigletError::Network(Box::new(e)))?;
 
-    let app = refresh_handler.router().layer(TraceLayer::new_for_http());
+    let app = nest_under(&base_path, refresh_handler.router()).layer(TraceLayer::new_for_http());
 
-    info!("Refresh API listening on {}", addr);
+    info!("Refresh API listening on {}{}", addr, base_path);
 
     // Bind to address - returns error if fails (e.g., port already in use)
     let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -480,6 +486,15 @@ pub(crate) async fn run_management_api(
         .map_err(|e| SigletError::Io(std::io::Error::other(e)))?;
 
     Ok(())
+}
+
+/// Nests `router` under the path prefix `base_path`; an empty prefix leaves it at the root.
+pub(crate) fn nest_under(base_path: &str, router: Router) -> Router {
+    if base_path.is_empty() {
+        router
+    } else {
+        Router::new().nest(base_path, router)
+    }
 }
 
 /// Create the Siglet management API router

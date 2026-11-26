@@ -66,8 +66,10 @@ fn test_valid_minimal_config() {
 fn test_valid_config_with_all_fields() {
     let config = SigletConfig {
         siglet_api_port: 8080,
+        siglet_api_path: "/api/siglet".to_string(),
         signaling_port: 8081,
         refresh_api_port: 8082,
+        refresh_api_path: "/api/siglet/refresh".to_string(),
         management_api_port: 8083,
         bind: IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)),
         storage_backend: StorageBackend::Memory,
@@ -505,6 +507,42 @@ fn test_both_ports_zero() {
 }
 
 #[test]
+fn test_api_paths_accept_empty_and_absolute_paths() {
+    for path in ["", "/siglet", "/api/siglet"] {
+        let mut config = create_valid_config();
+        config.siglet_api_path = path.to_string();
+        config.refresh_api_path = path.to_string();
+        assert!(config.validate().is_ok(), "expected {path:?} to be valid");
+    }
+}
+
+#[test]
+fn test_malformed_api_paths_fail_validation() {
+    for path in [
+        "api/siglet",
+        "/api/siglet/",
+        "/",
+        "/api//siglet",
+        "/api/{id}",
+        "/api siglet",
+    ] {
+        let mut config = create_valid_config();
+        config.siglet_api_path = path.to_string();
+        config.refresh_api_path = path.to_string();
+        let err = config.validate().unwrap_err();
+        let messages = err.messages();
+        for name in ["siglet_api_path", "refresh_api_path"] {
+            assert!(
+                messages
+                    .iter()
+                    .any(|msg| msg.contains(&format!("{name} must be empty or start with '/'"))),
+                "expected an error for {name} = {path:?}, got: {messages:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn test_refresh_api_port_conflicts_with_siglet_api_port() {
     let mut config = create_valid_config();
     config.refresh_api_port = config.siglet_api_port;
@@ -786,8 +824,10 @@ fn test_multiple_validation_errors() {
 #[test]
 fn test_all_possible_errors() {
     let config = SigletConfig {
-        siglet_api_port: 0,     // Error 1
-        signaling_port: 0,      // Error 2
+        siglet_api_port: 0, // Error 1
+        siglet_api_path: String::new(),
+        signaling_port: 0, // Error 2
+        refresh_api_path: String::new(),
         refresh_api_port: 0,    // Error 3
         management_api_port: 0, // Error 3b
         bind: IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)),

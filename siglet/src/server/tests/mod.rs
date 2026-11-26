@@ -177,7 +177,7 @@ async fn test_port_conflict_propagates() {
     let cancel_token = CancellationToken::new();
 
     // Try to bind to the same port - should fail
-    let result = crate::server::run_refresh_api(bind, port, no_op_refresh_handler(), cancel_token).await;
+    let result = crate::server::run_refresh_api(bind, port, String::new(), no_op_refresh_handler(), cancel_token).await;
 
     assert!(result.is_err());
     drop(listener);
@@ -194,7 +194,7 @@ async fn test_cancellation_token_stops_server() {
 
     // Spawn refresh API server on specific port
     let handle = tokio::spawn(async move {
-        crate::server::run_refresh_api(bind, port, no_op_refresh_handler(), cancel_token_clone).await
+        crate::server::run_refresh_api(bind, port, String::new(), no_op_refresh_handler(), cancel_token_clone).await
     });
 
     // Wait for server to be ready (port accepting connections)
@@ -224,7 +224,7 @@ async fn test_server_graceful_shutdown_with_cancellation() {
     let cancel_token_clone = cancel_token.clone();
 
     let handle = tokio::spawn(async move {
-        crate::server::run_refresh_api(bind, port, no_op_refresh_handler(), cancel_token_clone).await
+        crate::server::run_refresh_api(bind, port, String::new(), no_op_refresh_handler(), cancel_token_clone).await
     });
 
     // Wait for server to be ready (port accepting connections)
@@ -336,4 +336,27 @@ async fn test_handle_task_result_with_network_error() {
 
     assert!(outcome.is_err());
     assert!(cancel_token.is_cancelled());
+}
+
+#[tokio::test]
+async fn test_nest_under_serves_the_router_under_the_base_path() {
+    use axum::{Router, body::Body, http::Request, http::StatusCode, routing::post};
+    use tower::ServiceExt;
+
+    let status = |app: Router, uri: &'static str| async move {
+        let request = Request::builder().method("POST").uri(uri).body(Body::empty()).unwrap();
+        app.oneshot(request).await.unwrap().status()
+    };
+    let router = || Router::new().route("/token", post(|| async { "refreshed" }));
+
+    assert_eq!(
+        status(crate::server::nest_under("", router()), "/token").await,
+        StatusCode::OK
+    );
+    let nested = crate::server::nest_under("/api/siglet/refresh", router());
+    assert_eq!(
+        status(nested.clone(), "/api/siglet/refresh/token").await,
+        StatusCode::OK
+    );
+    assert_eq!(status(nested, "/token").await, StatusCode::NOT_FOUND);
 }
