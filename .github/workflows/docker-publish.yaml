@@ -79,8 +79,8 @@ jobs:
             type=match,pattern=v(\d+\.\d+\.\d+),group=1,enable=${{ inputs.version == '' }}
             type=match,pattern=v(\d+\.\d+),group=1,enable=${{ inputs.version == '' }}
             type=raw,value=${{ steps.ver.outputs.full }},enable=${{ inputs.version != '' }}
-            type=raw,value=${{ steps.ver.outputs.mm }},enable=${{ inputs.version != '' }}
-            type=raw,value=latest,enable=${{ inputs.version != '' }}
+            type=raw,value=${{ steps.ver.outputs.mm }},enable=${{ inputs.version != '' && !contains(inputs.version, '-') }}
+            type=raw,value=latest,enable=${{ inputs.version != '' && !contains(inputs.version, '-') }}
 
       - name: "Build and push Docker image"
         id: build
@@ -154,8 +154,8 @@ jobs:
             type=match,pattern=v(\d+\.\d+\.\d+),group=1,enable=${{ inputs.version == '' }}
             type=match,pattern=v(\d+\.\d+),group=1,enable=${{ inputs.version == '' }}
             type=raw,value=${{ steps.ver.outputs.full }},enable=${{ inputs.version != '' }}
-            type=raw,value=${{ steps.ver.outputs.mm }},enable=${{ inputs.version != '' }}
-            type=raw,value=latest,enable=${{ inputs.version != '' }}
+            type=raw,value=${{ steps.ver.outputs.mm }},enable=${{ inputs.version != '' && !contains(inputs.version, '-') }}
+            type=raw,value=latest,enable=${{ inputs.version != '' && !contains(inputs.version, '-') }}
 
       - name: "Log in to GitHub Container Registry"
         uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
